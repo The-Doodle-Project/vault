@@ -80,10 +80,11 @@ production settings it does not need to:
 
 `scripts/tdp/sso-only-check.mjs` proves the first three on a real server with a stand-in provider.
 
-**Still open: an existing member can move to an address before it is invited.** With no mail, upstream lets a signed-in
-member change their address to any unused one without checking it (`EMAIL_CHANGE_ALLOWED`, default `true`). A later
-organization invite to that address would find the member, not the person meant. `EMAIL_CHANGE_ALLOWED=false` closes it
-(the check proves both). Production does not set it yet. A member can also create an invitation for a new address by
+**A member moving to an address before it is invited** is closed by `EMAIL_CHANGE_ALLOWED=false`, set on staging and
+production on 2026-12-27 (the owner's yes). Without it, upstream lets a signed-in member change their address to any
+unused one without checking it when there is no mail, and a later invite to that address would find the member. The
+check proves both settings. With it off, nobody can change a vault address, admins included.
+A member can also create an invitation for a new address by
 naming it as an emergency contact; that only makes the placeholder above.
 
 This stops holding if `SSO_ONLY` is turned off, if `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` is turned on (tried 2026-12-27 by
