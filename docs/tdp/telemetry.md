@@ -21,8 +21,8 @@ Two metrics, every 60 s. The names are the fleet's contract, so do not rename th
 
 The server sends no logs itself, but the cluster's collectors pick up the pod's log output and keep it in SigNoz for 180
 days. Those lines can hold an IP address, a user name (email) and, on `/icons/` requests, the host name of a website.
-Never set `LOG_LEVEL` to `debug` or `trace` on a deployed server: upstream then writes raw access and refresh tokens to
-the log (`src/sso_client.rs`).
+Keep `SSO_DEBUG_TOKENS` off (its default) on a deployed server: with it and debug logging, upstream writes raw access and
+refresh tokens to the log (`src/sso_client.rs`).
 
 Alert rules live in `scripts/signoz/rules/` and go to SigNoz with `node scripts/signoz/apply.mjs --env staging --apply`
 (`SIGNOZ_URL`, `SIGNOZ_API_KEY` from the environment; dry run by default). All three use the `ntfy-vault` channel on staging and `ntfy-vault-prod` in production:
