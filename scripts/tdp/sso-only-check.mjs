@@ -313,7 +313,26 @@ try {
   const openDoor = await register(invited);
   check("the invitation was not used up: it still works with SSO_ONLY off", openDoor.status === 200, show(openDoor));
 
-  console.log("The same invitation through the sign-on provider, set up as production is");
+  console.log("A member moving to an address nobody has yet, which a later invitation would then find taken");
+  const move = async (newEmail) => {
+    const session = must(
+      await token({ grant_type: "password", username: invited, password: hash, scope: "api offline_access", client_id: "cli", ...device }),
+      "member sign-in",
+    ).access_token;
+    const asked = await call("/api/accounts/email-token", { newEmail, masterPasswordHash: hash }, session);
+    if (asked.status !== 200) return asked;
+    return call("/api/accounts/email", { newEmail, masterPasswordHash: hash, newMasterPasswordHash: hash, key: enc, token: "0" }, session);
+  };
+  await stop();
+  await start(false, { ...closed, EMAIL_CHANGE_ALLOWED: "false" });
+  const held = await move("later@test.invalid");
+  check("with EMAIL_CHANGE_ALLOWED=false a member cannot move to another address", held.status === 400 && held.text.includes("Email change is not allowed"), show(held));
+  await stop();
+  await start(false, closed);
+  const moved = await move("later@test.invalid");
+  check("known limit: by default a member can move to an unused address without any mail check", moved.status === 200, show(moved));
+
+  console.log("An invitation claimed through the sign-on provider, set up as production is");
   await stop();
   provider = await standInProvider();
   const production = {
@@ -335,7 +354,7 @@ try {
   const theirs = await provider.signIn({ sub: "owner", email: guest, email_verified: true });
   check("the invited, verified address gets in", opened(theirs), show(theirs));
   const second = await provider.signIn({ sub: "stranger-4", email: guest, email_verified: true });
-  check("a second identity cannot take the account over before it has a master password", !second.json?.access_token && second.status === 400, show(second));
+  check("a second identity cannot take the account over before it has a master password", turnedAway(second, "Existing SSO user with same email"), show(second));
 } catch (e) {
   failed++;
   console.log(`FAIL ${e.message}\n${log.slice(-1500)}`);

@@ -80,6 +80,12 @@ production settings it does not need to:
 
 `scripts/tdp/sso-only-check.mjs` proves the first three on a real server with a stand-in provider.
 
-This stops holding if `SSO_ONLY` is turned off, if `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` is turned on (the check then
-shows a stranger taking the account and the owner being refused), or if `vault_users` gets public sign-up without
+**Still open: an existing member can move to an address before it is invited.** With no mail, upstream lets a signed-in
+member change their address to any unused one without checking it (`EMAIL_CHANGE_ALLOWED`, default `true`). A later
+organization invite to that address would find the member, not the person meant. `EMAIL_CHANGE_ALLOWED=false` closes it
+(the check proves both). Production does not set it yet. A member can also create an invitation for a new address by
+naming it as an emergency contact; that only makes the placeholder above.
+
+This stops holding if `SSO_ONLY` is turned off, if `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` is turned on (tried 2026-12-27 by
+adding it to the check: a stranger took the account and the owner was refused), or if `vault_users` gets public sign-up without
 verification. Revisit all three before the service opens to the public.

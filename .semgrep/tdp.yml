@@ -8,3 +8,11 @@ rules:
     paths:
       include: ["*.rs"]
     pattern-regex: '(?i)\b(?:trace|debug|info|warn|error)!\([^;]*(?:\{(?:master_password|password_hash|access_token|refresh_token|api_key|private_key|client_secret|master_key)(?::[^}]*)?\}|,\s*&?(?:[\w]+(?:\(\))?\.)*(?:master_password|password_hash|access_token|refresh_token|api_key|private_key|client_secret|master_key)\b)'
+
+  - id: tdp-secret-name-near-log-macro
+    message: A log macro mentions a credential name. Check that only its presence is logged, not its value.
+    severity: WARNING
+    languages: [generic]
+    paths:
+      include: ["*.rs"]
+    pattern-regex: '(?i)\b(?:trace|debug|info|warn|error)!\([^;]*\b(?:master_password|password_hash|access_token|refresh_token|api_key|private_key|client_secret|master_key)\b'

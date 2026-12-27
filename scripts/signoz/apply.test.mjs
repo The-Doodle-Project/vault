@@ -51,7 +51,7 @@ test('the no-requests rule also fires when SigNoz has no data at all', () => {
   const rule = loadRules().find((r) => r.alert === 'vault-no-requests');
   const c = toPayload(rule, 'production').condition;
   assert.equal(c.alertOnAbsent, true);
-  assert.equal(c.absentFor, 15);
+  assert.equal(c.absentFor, 2);
 });
 
 test('rules without absentForMinutes do not alert on absent data', () => {

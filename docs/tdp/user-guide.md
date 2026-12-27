@@ -23,9 +23,10 @@ Pick a long phrase you have not used anywhere else, and write it down somewhere 
 The service is invite-only, and you sign in with single sign-on. You cannot register with an email and password alone.
 
 1. Ask the person who runs your server to invite your email address.
-2. Open https://app.tdpvault.app and choose single sign-on. Sign in, or create the sign-on account, with that same address
-   and confirm the address.
-3. Choose your master password and type it twice. It unlocks your vault and is separate from your sign-on password. Add a
+2. The person who invites you also has a sign-on account made for that address; you cannot create one yourself. Confirm
+   the address when asked.
+3. Open https://app.tdpvault.app, choose single sign-on and sign in with that account.
+4. Choose your master password and type it twice. It unlocks your vault and is separate from your sign-on password. Add a
    hint only if it will not give the password away.
 
 To share with a family, accept the invitation to the organization in the vault once you are signed in.

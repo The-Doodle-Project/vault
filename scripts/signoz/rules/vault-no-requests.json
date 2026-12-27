@@ -5,6 +5,6 @@
   "channels": ["ntfy-vault"],
   "evalWindow": "15m0s",
   "frequency": "1m0s",
-  "condition": { "aggregation": "count()", "filter": "", "op": "<", "target": 1, "targetUnit": "", "matchType": "all_the_times", "absentForMinutes": 15 },
+  "condition": { "aggregation": "count()", "filter": "", "op": "<", "target": 1, "targetUnit": "", "matchType": "all_the_times", "absentForMinutes": 2 },
   "annotations": { "summary": "No request spans for 15 minutes.", "runbook": "docs/tdp/operations.md" }
 }

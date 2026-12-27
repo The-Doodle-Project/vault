@@ -94,7 +94,7 @@ and Send files. If `rsa_key.pem` is lost, every session is invalid and users sig
 
 Production (K3s `services/vault-prod/README.md`, the source of truth): a daily job at 02:40 UTC writes `pg_dump` of the
 database and `/data` (without the icon cache) into an off-site restic repository, encrypted before upload. It keeps 14
-daily and 4 weekly copies (changed 2026-12-27) and alerts when a backup fails or is older than 36 hours. The volume is also in the
+daily and 4 weekly copies (changed on production 2026-12-27; the K3s files may lag) and alerts when a backup fails or is older than 36 hours. The volume is also in the
 cluster's daily volume backup. A restore drill into a throwaway database is recorded on 2026-12-14
 (`restore-test-job.yaml`).
 
