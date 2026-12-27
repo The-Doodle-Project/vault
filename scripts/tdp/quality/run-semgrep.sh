@@ -13,7 +13,9 @@ command -v "$semgrep" >/dev/null || { echo "run-semgrep.sh: $semgrep not install
 list="$(mktemp)"; report="$(mktemp)"
 trap 'rm -f "$list" "$report"' EXIT
 # Added or modified files that still exist, excluding our own rule files (they quote the patterns they look for).
-git diff --name-only --diff-filter=AM "${base}...HEAD" | grep -v '^\.semgrep/' > "$list" || true
+# Assigned first, so a failing git diff stops the script instead of reading as "no changed files".
+changed="$(git diff --name-only --diff-filter=AM "${base}...HEAD")"
+grep -v '^\.semgrep/' <<<"$changed" | sed '/^$/d' > "$list" || true
 if [ ! -s "$list" ]; then echo "no changed files to scan"; exit 0; fi
 echo "scanning $(wc -l < "$list") changed file(s) against ${base}"
 

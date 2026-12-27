@@ -9,7 +9,8 @@ hit=0
 while IFS= read -r pat; do
   case "$pat" in ''|'#'*) continue;; esac
   # patterns are git pathspecs: a trailing slash or * is fine
-  changed=$(git diff --name-only "$base"...HEAD -- ":(glob)${pat%/}" ":(glob)${pat%/}/**" 2>/dev/null || true)
+  # a git error (unknown base, shallow clone) must fail the check, not read as "nothing changed"
+  changed=$(git diff --name-only "$base"...HEAD -- ":(glob)${pat%/}" ":(glob)${pat%/}/**")
   if [ -n "$changed" ]; then echo "protected path changed ($pat):"; echo "$changed" | sed 's/^/  /'; hit=1; fi
 done < docs/tdp/protected-paths.txt
 [ "$hit" = 0 ] && echo "no protected path changed" || { echo "Changing these needs Derek's yes (adr/0001); upstream syncs go on a sync/<tag> branch."; exit 1; }

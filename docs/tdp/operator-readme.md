@@ -55,7 +55,7 @@ ones this product depends on. "Deployed value" is what K3s sets and is not in th
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | OTLP transport | | `http/protobuf` |
 | `OTEL_SERVICE_NAME` | service name in SigNoz | | `vault` |
 | `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment=staging` or `production` | | set by K3s |
-| `USER_ATTACHMENT_LIMIT`, `ORG_ATTACHMENT_LIMIT`, `USER_SEND_LIMIT` | storage caps per user and org | none | TODO(K3s): set all three (audit M5) |
+| `USER_ATTACHMENT_LIMIT`, `ORG_ATTACHMENT_LIMIT`, `USER_SEND_LIMIT` | storage caps per user and org | none | not set yet in production (5 GiB volume); changing them needs the owner's yes |
 | `IP_HEADER`, `IP_HEADER_TRUSTED_PROXIES` | where the client IP comes from, and which proxies to trust | `X-Real-IP`, `local` | staging sets `CF-Connecting-IP` (K3s `services/vault-staging`); confirm for production (audit M8) |
 
 Settings changed in the admin panel are written to `/data/config.json` and override the environment. Prefer environment
@@ -92,8 +92,11 @@ A restore needs **both** the database and `/data` from the same point in time: t
 hashes, 2FA secrets and encrypted vault items; `/data` holds `rsa_key.pem` (signs user and admin sessions), attachments
 and Send files. If `rsa_key.pem` is lost, every session is invalid and users sign in again.
 
-TODO(K3s): schedule, retention, encryption, and the tested restore procedure (audit D2). TODO(K3s): the backup heartbeat
-alert ([telemetry.md](telemetry.md) says it waits until backups run in the cluster). No restore drill has been recorded.
+Production (K3s `services/vault-prod/README.md`, the source of truth): a daily job at 02:40 UTC writes `pg_dump` of the
+database and `/data` (without the icon cache) into an off-site restic repository, encrypted before upload. It keeps 14
+daily and 4 weekly copies (changed 2026-12-27) and alerts when a backup fails or is older than 36 hours. The volume is also in the
+cluster's daily volume backup. A restore drill into a throwaway database is recorded on 2026-12-14
+(`restore-test-job.yaml`).
 
 ## How an image gets to staging
 

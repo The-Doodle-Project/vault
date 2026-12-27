@@ -1,6 +1,6 @@
 # ADR 0003: Sign-in through Claviger only
 
-- Status: accepted; not live anywhere yet
+- Status: accepted; live in production since 2026-12-26 (`SSO_ONLY=true`). Staging runs with it off.
 - Date: 2026-12-25
 - Decided by: Derek, 2026-12-25 19:42 CT: "Yes to all", through K3s. What Derek had read:
   - 19:27 CT: "Before the first real person uses it: sign-in only through Claviger. The vault then refuses sign-ins with

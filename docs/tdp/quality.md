@@ -71,11 +71,8 @@ change there fails closed ("absent from the lcov file") until it is listed in th
 
 ## Honest current state
 
-- We carry no Rust patches (`patches.md`), so changed-line coverage **passes vacuously** and says "nothing to measure". It
-  becomes a real gate the first time a change touches `src/`.
-- No floor is recorded yet. The first run on `main` (or a manual run) measures the whole crate, upstream code included,
-  and prints the value to record.
-- Not verified on a runner yet: this workflow was written without running cargo, semgrep, docker or the registry-backed
-  gates locally. The first CI run is its first real test; expect to tune `deny.toml` licences.
+- Our Rust patches are small (`patches.md`). Changed-line coverage measures them and says "nothing to measure" for a
+  change that touches no Rust.
+- The total-line floor is 28 (measured 30.47% on 2026-12-26, upstream code included).
 - Tool pins are checked against checksums the projects publish, not against their signatures. pip's dependencies for
   Semgrep are not hash-pinned.
