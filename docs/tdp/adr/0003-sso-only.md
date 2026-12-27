@@ -67,3 +67,19 @@ The master password still unlocks the vault.
 ## Not decided here
 
 Claviger telling the vault about each ban and unban, which would also end issued tokens. It is a later step.
+
+## Who can claim an invited address
+
+No mail is configured, so the vault cannot check an invited address itself (audit 2026-12-23, finding 8). With the
+production settings it does not need to:
+
+- Registering with a password is refused (`SSO_ONLY`), so knowing an invited address is not enough.
+- The sign-on provider must say the address is verified. Unverified and unknown are both refused.
+- Once one sign-on identity has claimed the address, another one is refused, even before a master password is set.
+- Claviger's `vault_users` has no public sign-up: an account there is made by hand.
+
+`scripts/tdp/sso-only-check.mjs` proves the first three on a real server with a stand-in provider.
+
+This stops holding if `SSO_ONLY` is turned off, if `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` is turned on (the check then
+shows a stranger taking the account and the owner being refused), or if `vault_users` gets public sign-up without
+verification. Revisit all three before the service opens to the public.
