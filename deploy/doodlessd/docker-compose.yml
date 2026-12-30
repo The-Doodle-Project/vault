@@ -44,7 +44,7 @@ services:
       EMAIL_CHANGE_ALLOWED: "false"
       IP_HEADER: "CF-Connecting-IP"
       # Only this stack's own gateway, the address cloudflared's requests arrive from (networks.web below).
-      IP_HEADER_TRUSTED_PROXIES: "172.28.151.1/32"
+      IP_HEADER_TRUSTED_PROXIES: "10.77.151.1/32"
       DATA_FOLDER: "/data"
       TMP_FOLDER: "/data/tmp"
       SSO_ENABLED: "true"
@@ -88,6 +88,7 @@ services:
     environment:
       POSTGRES_USER: vault
       POSTGRES_DB: vault
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     # No published port; the standby link and backups are K3s's (host side).
     networks: [db]
     volumes:
@@ -105,7 +106,7 @@ networks:
   # Fixed, so that IP_HEADER_TRUSTED_PROXIES can name the gateway.
   web:
     ipam:
-      config: [{ subnet: 172.28.151.0/28, gateway: 172.28.151.1 }]
+      config: [{ subnet: 10.77.151.0/28, gateway: 10.77.151.1 }]
   db:
     internal: true
 
