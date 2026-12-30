@@ -4,6 +4,7 @@
 #
 # It dumps the database first. If the new image is not healthy it puts the old one back, unless the new one has
 # already changed the database's schema: then it stops and leaves the choice (and the dump) to a person.
+# Only the vault container is rolled; a change to vault-db in the compose file is applied by a person.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -22,7 +23,8 @@ healthy() {
 
 roll() {
   if grep -q '^VAULT_IMAGE=' .env; then sed -i "s|^VAULT_IMAGE=.*|VAULT_IMAGE=$1|" .env; else echo "VAULT_IMAGE=$1" >> .env; fi
-  docker compose up -d
+  # --no-deps: a deploy never recreates or restarts the database.
+  docker compose up -d --no-deps vault
 }
 
 exec 9>.deploy.lock
@@ -35,23 +37,30 @@ previous="$(sed -n 's/^VAULT_IMAGE=//p' .env)"
 
 docker pull --quiet "$new"
 before="$(migrations)"
-# On the database volume (the encrypted disk); the stack folder is not. One file, replaced each time.
-docker exec vault-db sh -c 'umask 077; pg_dump -U vault -Fc vault > /var/lib/postgresql/data/pre-deploy.dump'
+# On the database volume (the encrypted disk); the stack folder is not. A new name each time, so a second run never
+# replaces the copy from before a schema change. Removed after a good deploy (the hourly backup covers the rest, and
+# old data must not outlive the backups' 90 days); kept after a failed one.
+dump="/var/lib/postgresql/data/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).dump"
+docker exec vault-db sh -c 'umask 077; pg_dump -U vault -Fc vault > "$1.part" && mv "$1.part" "$1"' sh "$dump"
 
-roll "$new"
-if healthy; then
+# A failed `up` must reach the rollback too, not end the script with the new image written to .env.
+if roll "$new" && healthy; then
+  docker exec vault-db rm -f "$dump"
   echo "vault is healthy and serves $new"
   exit 0
 fi
 
 echo "vault is not healthy with $new" >&2
+echo "the database from before this deploy is $dump on the database volume; delete it when done with it" >&2
 docker logs --tail=60 vault >&2 || true
-after="$(migrations)"
+if ! after="$(migrations)"; then
+  echo "NOT rolled back: the database does not answer, so whether the schema changed is unknown." >&2
+  exit 1
+fi
 if [ "$after" != "$before" ]; then
-  echo "NOT rolled back: the schema changed ($before -> $after migrations). The dump from before is pre-deploy.dump on the database volume." >&2
+  echo "NOT rolled back: the schema changed ($before -> $after migrations)." >&2
   exit 1
 fi
 echo "rolling back to $previous" >&2
-roll "$previous"
-healthy || echo "the previous image is not healthy either" >&2
+roll "$previous" && healthy || echo "the previous image is not healthy either" >&2
 exit 1
