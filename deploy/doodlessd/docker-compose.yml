@@ -2,7 +2,7 @@
 # The page that goes with this file (what moves, order, checks) is kept outside the repo: doodlessd-move.md.
 #
 # Lives at /home/derek/vault-stack/ beside three 0600 files that are never in git:
-#   .env       VAULT_IMAGE=<registry>/fleet/vault:<tag>@sha256:<digest>   VAULT_PORT=<K3s assigns>
+#   .env       VAULT_IMAGE=<registry>/fleet/vault:<tag>@sha256:<digest>   (deploy.sh writes it)
 #   vault.env  DATABASE_URL, ADMIN_TOKEN, SSO_CLIENT_ID, SSO_CLIENT_SECRET, OTEL_EXPORTER_OTLP_HEADERS
 #   db.env     POSTGRES_PASSWORD (the same password as in DATABASE_URL; use only URL-safe characters)
 # Single-quote every value in vault.env: ADMIN_TOKEN is an argon2 hash full of "$".
@@ -17,7 +17,8 @@ services:
   vault:
     image: ${VAULT_IMAGE:?set in .env, tag and digest}
     container_name: vault
-    # NOT unless-stopped: a boot service on the host (K3s, to be written) starts it, on the primary only.
+    # NOT unless-stopped: a boot unit on the host (K3s, like claviger-boot) starts it, on the primary only:
+    # a stale copy would accept old sessions.
     restart: on-failure
     user: "10001:10001"
     read_only: true
@@ -30,7 +31,7 @@ services:
     # Refuse to start on an empty volume: the server would make a new signing key and sign every client out.
     entrypoint: ["/bin/sh", "-c", "test -s /data/rsa_key.pem || { echo 'no /data/rsa_key.pem: restore /data first'; exit 1; }; exec /start.sh"]
     # CF-Connecting-IP is trusted, so loopback only: cloudflared in the host network is the one way in.
-    ports: ["127.0.0.1:${VAULT_PORT:?K3s assigns}:8080"]
+    ports: ["127.0.0.1:18151:8080"]
     env_file: [vault.env]
     environment:
       ROCKET_PORT: "8080"
@@ -42,6 +43,8 @@ services:
       SHOW_PASSWORD_HINT: "false"
       EMAIL_CHANGE_ALLOWED: "false"
       IP_HEADER: "CF-Connecting-IP"
+      # Only this stack's own gateway, the address cloudflared's requests arrive from (networks.web below).
+      IP_HEADER_TRUSTED_PROXIES: "172.28.151.1/32"
       DATA_FOLDER: "/data"
       TMP_FOLDER: "/data/tmp"
       SSO_ENABLED: "true"
@@ -99,7 +102,10 @@ services:
     logging: *logging
 
 networks:
-  web: {}
+  # Fixed, so that IP_HEADER_TRUSTED_PROXIES can name the gateway.
+  web:
+    ipam:
+      config: [{ subnet: 172.28.151.0/28, gateway: 172.28.151.1 }]
   db:
     internal: true
 

@@ -1,0 +1,57 @@
+# Rolls TDPVault production on doodlessd to an image that staging has run. Started BY HAND only: every production
+# deploy needs the owner's own yes, so nothing here runs on a push. Merge only after production has moved.
+#
+# Needs, from K3s: an edge-deploy-vault runner for the vault-stack folder, and the secrets REGISTRY_USERNAME and
+# REGISTRY_PASSWORD (the edge login to the pull-through cache).
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "git.cluster.thedoodleproject.net/fleet/vault:<tag>@sha256:<digest>, as staging runs it"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vault-deploy
+  cancel-in-progress: false
+
+env:
+  PULL_REGISTRY: doodlemanage.tail890bc.ts.net:5004
+
+jobs:
+  deploy:
+    name: Deploy to doodlessd
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: edge-deploy-vault
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: ref
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          if ! printf '%s' "$IMAGE" | grep -qxE 'git\.cluster\.thedoodleproject\.net/fleet/vault:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}'; then
+            echo "::error::give fleet/vault:<tag>@sha256:<64 hex>"; exit 1
+          fi
+          echo "pull=${PULL_REGISTRY}/${IMAGE#*/}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to the registry
+        env:
+          REGISTRY_USERNAME: ${{ secrets.REGISTRY_USERNAME }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
+        run: printf '%s' "$REGISTRY_PASSWORD" | /etc/edge-deploy/edge-ssh login "$PULL_REGISTRY" "$REGISTRY_USERNAME"
+
+      - name: Sync the stack files
+        run: tar -C deploy/doodlessd -c . | /etc/edge-deploy/edge-ssh sync vault-stack
+
+      - name: Roll the server
+        env:
+          REF: ${{ steps.ref.outputs.pull }}
+        run: /etc/edge-deploy/edge-ssh run vault-stack deploy.sh "$REF"
