@@ -17,7 +17,7 @@ services:
   vault:
     image: ${VAULT_IMAGE:?set in .env, tag and digest}
     container_name: vault
-    # NOT unless-stopped: after a boot only the host's boot service starts it, on the box that is primary.
+    # NOT unless-stopped: a boot service on the host (K3s, to be written) starts it, on the primary only.
     restart: on-failure
     user: "10001:10001"
     read_only: true
