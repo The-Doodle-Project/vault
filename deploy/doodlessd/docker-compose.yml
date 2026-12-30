@@ -1,0 +1,122 @@
+# TDPVault production (app.tdpvault.app) on doodlessd, standby doodlessd2. Moves it off the home cluster.
+# The page that goes with this file (what moves, order, checks) is kept outside the repo: doodlessd-move.md.
+#
+# Lives at /home/derek/vault-stack/ beside three 0600 files that are never in git:
+#   .env       VAULT_IMAGE=<registry>/fleet/vault:<tag>@sha256:<digest>   (deploy.sh writes it)
+#   vault.env  DATABASE_URL, ADMIN_TOKEN, SSO_CLIENT_ID, SSO_CLIENT_SECRET, OTEL_EXPORTER_OTLP_HEADERS
+#   db.env     POSTGRES_PASSWORD (the same password as in DATABASE_URL; use only URL-safe characters)
+# Single-quote every value in vault.env: ADMIN_TOKEN is an argon2 hash full of "$".
+#   DATABASE_URL='postgresql://vault:<password>@vault-db:5432/vault?sslmode=disable'
+name: vault
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  vault:
+    image: ${VAULT_IMAGE:?set in .env, tag and digest}
+    container_name: vault
+    # NOT unless-stopped: a boot unit on the host (K3s, like claviger-boot) starts it, on the primary only:
+    # a stale copy would accept old sessions.
+    restart: on-failure
+    user: "10001:10001"
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 45s
+    # Refuse to start on an empty volume: the server would make a new signing key and sign every client out.
+    entrypoint: ["/bin/sh", "-c", "test -s /data/rsa_key.pem || { echo 'no /data/rsa_key.pem: restore /data first'; exit 1; }; exec /start.sh"]
+    # CF-Connecting-IP is trusted, so loopback only: cloudflared in the host network is the one way in.
+    ports: ["127.0.0.1:18151:8080"]
+    env_file: [vault.env]
+    environment:
+      ROCKET_PORT: "8080"
+      DOMAIN: "https://app.tdpvault.app"
+      WEBSOCKET_ENABLED: "true"
+      # Invite-only. SIGNUPS_DOMAINS_WHITELIST must stay unset: a non-empty one reopens sign-up.
+      SIGNUPS_ALLOWED: "false"
+      INVITATIONS_ALLOWED: "true"
+      SHOW_PASSWORD_HINT: "false"
+      EMAIL_CHANGE_ALLOWED: "false"
+      IP_HEADER: "CF-Connecting-IP"
+      # Only this stack's own gateway, the address cloudflared's requests arrive from (networks.web below).
+      IP_HEADER_TRUSTED_PROXIES: "10.77.151.1/32"
+      DATA_FOLDER: "/data"
+      TMP_FOLDER: "/data/tmp"
+      SSO_ENABLED: "true"
+      SSO_ONLY: "true"
+      SSO_AUTHORITY: "https://sso.claviger.app/oidc"
+      SSO_SCOPES: "openid email profile offline_access"
+      SSO_SIGNUPS_ALLOWED: "false"
+      SSO_SIGNUPS_MATCH_EMAIL: "false"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://otlp.thedoodleproject.net"
+      OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf"
+      OTEL_SERVICE_NAME: "vault"
+      OTEL_RESOURCE_ATTRIBUTES: "deployment.environment=production"
+    depends_on:
+      vault-db: { condition: service_healthy }
+    networks: [web, db]
+    volumes:
+      # nocopy: else Docker resets the owner of an empty volume to the image's (root) on first mount.
+      - { type: volume, source: data, target: /data, volume: { nocopy: true } }
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    logging: *logging
+
+  vault-db:
+    image: docker.io/library/postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+    container_name: vault-db
+    restart: on-failure
+    user: "999:999"
+    read_only: true
+    tmpfs: ["/tmp:size=64m", "/var/run/postgresql:uid=999,gid=999"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1
+    stop_grace_period: 60s
+    shm_size: 128m
+    env_file: [db.env]
+    environment:
+      POSTGRES_USER: vault
+      POSTGRES_DB: vault
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    # No published port; the standby link and backups are K3s's (host side).
+    networks: [db]
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "vault", "-d", "vault"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    logging: *logging
+
+networks:
+  # Fixed, so that IP_HEADER_TRUSTED_PROXIES can name the gateway.
+  web:
+    ipam:
+      config: [{ subnet: 10.77.151.0/28, gateway: 10.77.151.1 }]
+  db:
+    internal: true
+
+volumes:
+  # External: a start on a box without the data fails instead of creating an empty vault. Both must sit on the
+  # encrypted disk. Restore the files into vault_data, then chown -R 10001:10001. An empty vault_db gets its
+  # owner from the postgres image; it needs no chown.
+  data:
+    external: true
+    name: vault_data
+  db:
+    external: true
+    name: vault_db
