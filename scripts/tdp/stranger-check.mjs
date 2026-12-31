@@ -2,6 +2,7 @@
 // What someone with no account gets from a running server (TDP-1760). Prints yes/no and counts only, never an address,
 // a body or a token. Signs nobody in and creates nothing. Exit 1 if any answer is wrong.
 //   node scripts/tdp/stranger-check.mjs <https://address> [--flood]
+// KNOWN_ADDRESS=<an existing account> also checks that no answer tells it apart from an unknown one.
 // --flood also proves the sign-in limit; it blocks this address from signing in for some minutes.
 // Set as SSO_ONLY with sign-up closed and no mail, as production is. Run at most once a minute: a 429 counts as a failure.
 // Not covered here (needs accounts at the sign-on provider): uninvited and removed-invitation sign-on, see
@@ -119,10 +120,17 @@ async function run() {
   }
   check(`prelogin answers alike for ${addresses.length} addresses (known one included: ${process.env.KNOWN_ADDRESS ? "yes" : "no"})`, new Set(shapes).size === 1 && !shapes[0].startsWith("status"));
 
-  const asking = await ask("/api/auth-requests", {
-    body: { accessCode: "x", deviceIdentifier: randomUUID(), email: nobody(), publicKey: "x", type: 0 },
-  });
-  check("log in with device refused", refused(asking));
+  const askDevice = (email) =>
+    ask("/api/auth-requests", { body: { accessCode: "x", deviceIdentifier: randomUUID(), email, publicKey: "x", type: 0 } });
+  check("log in with device refused", refused(await askDevice(nobody())));
+  if (process.env.KNOWN_ADDRESS) {
+    const hint = (email) => ask("/api/accounts/password-hint", { body: { email } });
+    for (const [name, send] of [["log in with device", askDevice], ["password hint", hint]]) {
+      const [unknown, known] = [await send(nobody()), await send(process.env.KNOWN_ADDRESS)];
+      const said = (r) => `${r.status} ${r.json?.message}`;
+      check(`${name} answers a known address like an unknown one`, refused(known) && said(known) === said(unknown));
+    }
+  }
   check("reading a made-up device request refused", refused(await ask(`/api/auth-requests/${id}/response?code=x`)));
   check("sending a second-step mail refused", refused(await ask("/api/two-factor/send-email-login", { body: { email: nobody(), masterPasswordHash: "x", deviceIdentifier: id } })));
   const anonymous = await hub(`/notifications/anonymous-hub?Token=${id}`);

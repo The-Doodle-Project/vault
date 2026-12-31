@@ -20,8 +20,10 @@ const freePort = () =>
   });
 
 let failed = 0;
-async function stack(extra) {
-  const dir = mkdtempSync(join(tmpdir(), "stranger-"));
+const known = "known@example.invalid";
+
+// Runs `use` against a server on the data folder `dir`
+async function serve(dir, extra, use) {
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
   const child = spawn(bin, {
@@ -36,8 +38,49 @@ async function stack(extra) {
       DATABASE_URL: `sqlite://${join(dir, "db.sqlite3")}`,
       WEB_VAULT_ENABLED: "false",
       ICON_DOWNLOAD_TIMEOUT: "2",
-      SIGNUPS_ALLOWED: "false",
       SHOW_PASSWORD_HINT: "false",
+      ...extra,
+    },
+  });
+  const gone = new Promise((ok) => child.once("exit", ok));
+  try {
+    for (let i = 0; i < 100 && !(await fetch(`${url}/alive`).then((r) => r.ok, () => false)); i++)
+      await new Promise((ok) => setTimeout(ok, 200));
+    return await use(url);
+  } finally {
+    child.kill("SIGTERM");
+    await gone;
+  }
+}
+
+// One made-up account with a password hint, so there is a known address to compare
+async function register(url) {
+  const post = async (path, body) => {
+    const r = await fetch(url + path, { method: "POST", headers: { "content-type": "application/json", "device-type": "8" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(`${path}: ${r.status}`);
+    // The verification token is a bare string, not JSON
+    return (await r.text()).replace(/^"|"$/g, "");
+  };
+  const enc = "2.AAAAAAAAAAAAAAAAAAAAAA==|AAAAAAAAAAAAAAAAAAAAAA==|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  const emailVerificationToken = await post("/identity/accounts/register/send-verification-email", { email: known, name: "Known" });
+  await post("/identity/accounts/register/finish", {
+    email: known,
+    emailVerificationToken,
+    masterPasswordHash: "fake-hash",
+    masterPasswordHint: "made-up hint",
+    userSymmetricKey: enc,
+    userAsymmetricKeys: { publicKey: "pub", encryptedPrivateKey: enc },
+    kdf: 0,
+    kdfIterations: 600000,
+  });
+}
+
+async function stack(extra) {
+  const dir = mkdtempSync(join(tmpdir(), "stranger-"));
+  try {
+    await serve(dir, { SIGNUPS_ALLOWED: "true" }, register);
+    const settings = {
+      SIGNUPS_ALLOWED: "false",
       SENDS_ALLOWED: "false",
       IP_HEADER: "CF-Connecting-IP",
       IP_HEADER_TRUSTED_PROXIES: "10.77.151.1/32",
@@ -47,15 +90,12 @@ async function stack(extra) {
       SSO_CLIENT_ID: "test",
       SSO_CLIENT_SECRET: "test",
       ...extra,
-    },
-  });
-  try {
-    for (let i = 0; i < 100 && !(await fetch(`${url}/alive`).then((r) => r.ok, () => false)); i++)
-      await new Promise((ok) => setTimeout(ok, 200));
-    const out = spawnSync(process.execPath, [script, url, "--flood"], { encoding: "utf8" });
-    return { code: out.status, lines: out.stdout.trim().split("\n") };
+    };
+    return await serve(dir, settings, (url) => {
+      const out = spawnSync(process.execPath, [script, url, "--flood"], { encoding: "utf8", env: { ...process.env, KNOWN_ADDRESS: known } });
+      return { code: out.status, lines: out.stdout.trim().split("\n") };
+    });
   } finally {
-    child.kill("SIGTERM");
     rmSync(dir, { recursive: true, force: true });
   }
 }
@@ -71,6 +111,7 @@ async function expect(name, extra, wrong) {
 
 await expect("production-like settings pass", {});
 await expect("open sign-up and password sign-in are caught", { SSO_ONLY: "false", SIGNUPS_ALLOWED: "true" }, ["sign-up mail request refused"]);
+await expect("a shown password hint is caught", { SHOW_PASSWORD_HINT: "true" }, ["password hint answers a known address"]);
 await expect("an admin token is caught", { ADMIN_TOKEN: "local-check-token" }, ["no admin page"]);
 await expect("a trusted client-address header from anyone is caught", { IP_HEADER_TRUSTED_PROXIES: "127.0.0.1/32" }, ["forged client address"]);
 console.log(failed ? `${failed} failed` : "all passed");
