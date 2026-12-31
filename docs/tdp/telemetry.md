@@ -25,8 +25,8 @@ Keep `SSO_DEBUG_TOKENS` off (its default) on a deployed server: with it and debu
 refresh tokens to the log (`src/sso_client.rs`).
 
 Alert rules live in `scripts/signoz/rules/` and go to SigNoz with `node scripts/signoz/apply.mjs --env staging --apply`
-(`SIGNOZ_URL`, `SIGNOZ_API_KEY` from the environment; dry run by default). All three use the `ntfy-vault` channel on staging and `ntfy-vault-prod` in production:
+(`SIGNOZ_URL`, `SIGNOZ_API_KEY` from the environment; dry run by default). All four use the `ntfy-vault` channel on staging and `ntfy-vault-prod` in production:
 `vault-error-rate` (more than 5 server errors in 10 minutes), `vault-latency-p95` (above 1 s for 10 minutes), `vault-no-requests`
 (no spans for 15 minutes; absent-data for 2 minutes once the window is empty, so expect it about 15 to 20 minutes after the last span, not yet timed on SigNoz). The cluster's own probes call `/alive`, so `vault-no-requests` sees a
 dead pod or dead telemetry, not a broken tunnel or DNS; production still needs an outside probe. The latency rule leaves
-`/alive` out; with so little other traffic, one slow request in a quiet 10 minutes can set it off. A backup heartbeat waits until backups run in the cluster.
+`/alive` out; with so little other traffic, one slow request in a quiet 10 minutes can set it off. `vault-signin-flood` (more than 50 rate-limited requests or refused token requests in 5 minutes) is for a flood from one address or many; the number is a first guess, to be set from real traffic. A backup heartbeat waits until backups run in the cluster.
