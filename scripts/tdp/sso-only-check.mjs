@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Checks on a real server that SSO_ONLY refuses password, passkey and personal API key sign-in, renewing a password session
-// and registering with a password (docs/tdp/adr/0003-sso-only.md). It has no provider, so it does not test an SSO session.
+// and registering with a password (docs/tdp/adr/0003-sso-only.md), and that an invited address can only be claimed through
+// the sign-on provider with a verified address. The provider is a small stand-in inside this script.
 // Starts the given binary twice on a throwaway SQLite folder: SSO_ONLY off (every door must open), then on.
 // Usage: cargo build --features sqlite && node scripts/tdp/sso-only-check.mjs <path/to/vaultwarden>
 // The keys it registers are fake: the server stores them but never uses them.
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +27,7 @@ const port = await new Promise((ok) => {
 const url = `http://localhost:${port}`;
 let failed = 0;
 let child;
+let provider;
 let log = "";
 // The server's output can reach us just after its answer
 async function logged(text) {
@@ -133,6 +136,86 @@ async function register(email) {
     kdfIterations: 600000,
   });
 }
+// A stand-in sign-on provider: it says about each sign-in what the test tells it to.
+async function standInProvider() {
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "stand-in", alg: "RS256", use: "sig" };
+  const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const jwt = (claims) => {
+    const data = `${b64({ alg: "RS256", kid: jwk.kid, typ: "JWT" })}.${b64(claims)}`;
+    return `${data}.${sign("RSA-SHA256", Buffer.from(data), privateKey).toString("base64url")}`;
+  };
+  const codes = new Map();
+  const sessions = new Map();
+  let issuer;
+  const server = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (d) => (body += d));
+    req.on("end", () => {
+      const path = new URL(req.url, issuer).pathname;
+      const send = (status, value) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(value));
+      if (path === "/.well-known/openid-configuration") {
+        return send(200, {
+          issuer,
+          authorization_endpoint: `${issuer}/authorize`,
+          token_endpoint: `${issuer}/token`,
+          userinfo_endpoint: `${issuer}/userinfo`,
+          jwks_uri: `${issuer}/jwks`,
+          response_types_supported: ["code"],
+          subject_types_supported: ["public"],
+          id_token_signing_alg_values_supported: ["RS256"],
+        });
+      }
+      if (path === "/jwks") return send(200, { keys: [jwk] });
+      if (path === "/token") {
+        const session = codes.get(new URLSearchParams(body).get("code"));
+        if (!session) return send(400, { error: "invalid_grant" });
+        const now = Math.floor(Date.now() / 1000);
+        const access = jwt({ iss: issuer, sub: session.who.sub, exp: now + 300, nbf: now });
+        sessions.set(access, session.who);
+        return send(200, {
+          access_token: access,
+          token_type: "Bearer",
+          expires_in: 300,
+          refresh_token: randomUUID(),
+          id_token: jwt({ iss: issuer, aud: "test", iat: now, exp: now + 300, nonce: session.nonce, ...session.who }),
+        });
+      }
+      const who = sessions.get((req.headers.authorization ?? "").replace(/^Bearer /, ""));
+      return path === "/userinfo" && who ? send(200, who) : send(404, {});
+    });
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  issuer = `http://127.0.0.1:${server.address().port}`;
+
+  // Walks the same three steps the web vault does, for the identity `who`.
+  async function signIn(who) {
+    const verifier = randomUUID() + randomUUID();
+    const redirect = `${url}/sso-connector.html`;
+    const query = new URLSearchParams({
+      client_id: "web",
+      redirect_uri: redirect,
+      response_type: "code",
+      state: randomUUID(),
+      code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+      code_challenge_method: "S256",
+    });
+    const start = await fetch(`${url}/identity/connect/authorize?${query}`, { redirect: "manual" });
+    const to = start.headers.get("location");
+    if (!to) throw new Error(`authorize: ${start.status} ${(await start.text()).slice(0, 300)}`);
+    const sent = new URL(to).searchParams;
+    const code = randomUUID();
+    codes.set(code, { who, nonce: sent.get("nonce") });
+    const cookie = (start.headers.get("set-cookie") ?? "").split(";")[0];
+    const back = new URLSearchParams({ code, state: sent.get("state") });
+    await fetch(`${url}/identity/connect/oidc-signin?${back}`, { redirect: "manual", headers: { cookie } });
+    return token({ grant_type: "authorization_code", code, code_verifier: verifier, redirect_uri: redirect, client_id: "web", scope: "api offline_access", ...device });
+  }
+
+  return { issuer, signIn, close: () => server.close() };
+}
+
+const turnedAway = (r, why) => r.status === 400 && r.text.includes(why) && !r.json?.access_token;
 const opened = (r) => r.status === 200 && !!r.json?.access_token;
 const refused = (r) => r.status === 400 && r.text.includes("SSO sign-in is required") && !r.json?.access_token;
 const must = (r, what) => {
@@ -229,10 +312,54 @@ try {
   await start(false, closed);
   const openDoor = await register(invited);
   check("the invitation was not used up: it still works with SSO_ONLY off", openDoor.status === 200, show(openDoor));
+
+  console.log("A member moving to an address nobody has yet, which a later invitation would then find taken");
+  const move = async (newEmail) => {
+    const session = must(
+      await token({ grant_type: "password", username: invited, password: hash, scope: "api offline_access", client_id: "cli", ...device }),
+      "member sign-in",
+    ).access_token;
+    const asked = await call("/api/accounts/email-token", { newEmail, masterPasswordHash: hash }, session);
+    if (asked.status !== 200) return asked;
+    return call("/api/accounts/email", { newEmail, masterPasswordHash: hash, newMasterPasswordHash: hash, key: enc, token: "0" }, session);
+  };
+  await stop();
+  await start(false, { ...closed, EMAIL_CHANGE_ALLOWED: "false" });
+  const held = await move("later@test.invalid");
+  check("with EMAIL_CHANGE_ALLOWED=false a member cannot move to another address", held.status === 400 && held.text.includes("Email change is not allowed"), show(held));
+  await stop();
+  await start(false, closed);
+  const moved = await move("later@test.invalid");
+  check("known limit: by default a member can move to an unused address without any mail check", moved.status === 200, show(moved));
+
+  console.log("An invitation claimed through the sign-on provider, set up as production is");
+  await stop();
+  provider = await standInProvider();
+  const production = {
+    ...closed,
+    SSO_AUTHORITY: provider.issuer,
+    SSO_SIGNUPS_ALLOWED: "false",
+    SSO_SIGNUPS_MATCH_EMAIL: "false",
+  };
+  const guest = "guest@test.invalid";
+  await start(true, production);
+  admin = await adminSession(both.ADMIN_TOKEN);
+  check("admin can invite", (await admin("/invite", { email: guest })).status === 200);
+  const unverified = await provider.signIn({ sub: "stranger-1", email: guest, email_verified: false });
+  check("unverified address refused", turnedAway(unverified, "not verified"), show(unverified));
+  const unknown = await provider.signIn({ sub: "stranger-2", email: guest });
+  check("address with unknown verification refused", turnedAway(unknown, "verification status"), show(unknown));
+  const other = await provider.signIn({ sub: "stranger-3", email: "someone-else@test.invalid", email_verified: true });
+  check("an address that was not invited refused", turnedAway(other, "invitation"), show(other));
+  const theirs = await provider.signIn({ sub: "owner", email: guest, email_verified: true });
+  check("the invited, verified address gets in", opened(theirs), show(theirs));
+  const second = await provider.signIn({ sub: "stranger-4", email: guest, email_verified: true });
+  check("a second identity cannot take the account over before it has a master password", turnedAway(second, "Existing SSO user with same email"), show(second));
 } catch (e) {
   failed++;
   console.log(`FAIL ${e.message}\n${log.slice(-1500)}`);
 } finally {
+  provider?.close();
   await stop();
   rmSync(dir, { recursive: true, force: true });
 }

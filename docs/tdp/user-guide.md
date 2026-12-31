@@ -18,22 +18,18 @@ attachment sizes. **Nobody at The Doodle Project can read your vault or reset yo
 
 Pick a long phrase you have not used anywhere else, and write it down somewhere safe at home until it is second nature.
 
-## Create an account
+## Get an account
 
-1. Open https://app.tdpvault.app and choose **Create account**.
-2. Enter your email address and a name.
-3. Choose your master password and type it twice. Add a hint only if it will not give the password away.
-4. If the server asks you to verify your email, open the message it sends and follow the link, then sign in.
-   TODO(K3s): confirm whether email verification is on at launch (it is required before open sign-up opens).
-5. Sign in with your email and master password.
+The service is invite-only, and you sign in with single sign-on. You cannot register with an email and password alone.
 
-If sign-up says it is not allowed, the service is not open to everyone yet. Ask the person who runs your server for an
-invitation (see "Join through an invitation" below).
+1. Ask the person who runs your server to invite your email address.
+2. The person who invites you also has a sign-on account made for that address; you cannot create one yourself. Confirm
+   the address when asked.
+3. Open https://app.tdpvault.app, choose single sign-on and sign in with that account.
+4. Choose your master password and type it twice. It unlocks your vault and is separate from your sign-on password. Add a
+   hint only if it will not give the password away.
 
-## Join through an invitation
-
-If someone invited you (for example to share a family collection), open the email, follow its link and create your
-account with the same email address the invitation was sent to. Then accept the invitation in the vault.
+To share with a family, accept the invitation to the organization in the vault once you are signed in.
 
 ## Save a login
 
@@ -55,7 +51,7 @@ When you have the extension:
 2. On the sign-in screen, find the server setting. It is on the sign-in screen as a region or "self-hosted" choice,
    usually a small selector or gear above the email box.
 3. Choose **Self-hosted** and enter **https://app.tdpvault.app** as the server URL. Save.
-4. Sign in with your email and master password, or with single sign-on (next section).
+4. Sign in with single sign-on (next section), then unlock with your master password.
 
 Extensions built by The Doodle Project are intended to default to our server; if yours does not, set it as above. Check
 the address before you type your master password: it must be exactly `https://app.tdpvault.app`.

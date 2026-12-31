@@ -1,6 +1,6 @@
 # ADR 0003: Sign-in through Claviger only
 
-- Status: accepted; not live anywhere yet
+- Status: accepted; live in production since 2026-12-26 (`SSO_ONLY=true`). Staging runs with it off.
 - Date: 2026-12-25
 - Decided by: Derek, 2026-12-25 19:42 CT: "Yes to all", through K3s. What Derek had read:
   - 19:27 CT: "Before the first real person uses it: sign-in only through Claviger. The vault then refuses sign-ins with
@@ -67,3 +67,26 @@ The master password still unlocks the vault.
 ## Not decided here
 
 Claviger telling the vault about each ban and unban, which would also end issued tokens. It is a later step.
+
+## Who can claim an invited address
+
+No mail is configured, so the vault cannot check an invited address itself (audit 2026-12-23, finding 8). With the
+production settings it does not need to:
+
+- Registering with a password is refused (`SSO_ONLY`), so knowing an invited address is not enough.
+- The sign-on provider must say the address is verified. Unverified and unknown are both refused.
+- Once one sign-on identity has claimed the address, another one is refused, even before a master password is set.
+- Claviger's `vault_users` has no public sign-up: an account there is made by hand.
+
+`scripts/tdp/sso-only-check.mjs` proves the first three on a real server with a stand-in provider.
+
+**A member moving to an address before it is invited** is closed by `EMAIL_CHANGE_ALLOWED=false`, set on staging and
+production on 2026-12-27 (the owner's yes). Without it, upstream lets a signed-in member change their address to any
+unused one without checking it when there is no mail, and a later invite to that address would find the member. The
+check proves both settings. With it off, nobody can change a vault address, admins included.
+A member can also create an invitation for a new address by
+naming it as an emergency contact; that only makes the placeholder above.
+
+This stops holding if `SSO_ONLY` is turned off, if `SSO_ALLOW_UNKNOWN_EMAIL_VERIFICATION` is turned on (tried 2026-12-27 by
+adding it to the check: a stranger took the account and the owner was refused), or if `vault_users` gets public sign-up without
+verification. Revisit all three before the service opens to the public.
