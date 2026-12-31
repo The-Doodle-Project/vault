@@ -50,6 +50,8 @@ export function toPayload(rule, environment) {
     disabled: false,
     condition: {
       selectedQueryName: 'A',
+      // A count() rule sees no series at all when the server is gone, so "below 1" alone would stay quiet.
+      ...(c.absentForMinutes ? { alertOnAbsent: true, absentFor: c.absentForMinutes } : {}),
       compositeQuery: {
         queryType: 'builder',
         panelType: 'graph',

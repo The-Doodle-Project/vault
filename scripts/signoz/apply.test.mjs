@@ -46,3 +46,21 @@ test('latency rule compares plain nanoseconds: no target unit (a unit with no y-
   assert.equal(spec.targetUnit, '');
   assert.equal(spec.target, 1000000000);
 });
+
+test('the no-requests rule also fires when SigNoz has no data at all', () => {
+  const rule = loadRules().find((r) => r.alert === 'vault-no-requests');
+  const c = toPayload(rule, 'production').condition;
+  assert.equal(c.alertOnAbsent, true);
+  assert.equal(c.absentFor, 2);
+});
+
+test('rules without absentForMinutes do not alert on absent data', () => {
+  const rule = loadRules().find((r) => r.alert === 'vault-latency-p95');
+  assert.equal(toPayload(rule, 'production').condition.alertOnAbsent, undefined);
+});
+
+test('the latency rule leaves out the /alive probes', () => {
+  const rule = loadRules().find((r) => r.alert === 'vault-latency-p95');
+  const f = toPayload(rule, 'production').condition.compositeQuery.queries[0].spec.filter.expression;
+  assert.match(f, /http\.route != '\/alive'/);
+});
