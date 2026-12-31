@@ -16,9 +16,9 @@ link) or `merged-upstream`. Method: [adr/0001](adr/0001-stack-and-fork-method.md
 | | |
 | --- | --- |
 | Upstream | `https://github.com/dani-garcia/vaultwarden.git`, branch `main` |
-| Synced to | `d181d2a2` ("Update web vault to v2026.11.2, dependencies and fixes (#8090)"), 2026-12-13 |
-| Previous sync point | `e8ad85f7` (release 1.37.5 plus 46 commits, 2026-12-02) |
-| Method | merge commit on the `sync/<tag>` branch (`sync/d181d2a2`, merged as PR #100), no conflicts |
+| Synced to | `1.38.0` (`d9c15a57`, "Update web to v2026.11.5 add other small tweaks (#8112)"), 2026-12-27, not landed yet |
+| Previous sync point | `d181d2a2` (2026-12-13, PR #100) |
+| Method | merge commit on `sync/1.38.0`; one conflict, `Cargo.lock` (upstream's lock, with our OpenTelemetry crates added back) |
 
 Security fixes in this sync: `edcbb6a2` (anonymous registration could claim an SSO account that has no master
 password), `4f8e1a12` and `b8b6bdcb` (collection, group and custom-role permission fixes), plus `ed009ca3` (atomic

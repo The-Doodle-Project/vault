@@ -6,7 +6,7 @@ and its own copy of this file.
 
 Hands-on checklist (Cargo.lock check, gate exemptions on `sync/*`, recording the sync point, matching advisories): [sync-runbook.md](sync-runbook.md).
 
-**Current:** synced to upstream **`d181d2a2`** (2026-12-13, server; no release tag yet, release 1.37.5 plus commits). Detail in [patches.md](patches.md#sync-point).
+**Current:** synced to upstream **`1.38.0`** (2026-12-27, server). Detail in [patches.md](patches.md#sync-point).
 
 ## Ordinary release (Derek picks the change)
 
