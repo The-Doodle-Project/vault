@@ -4,7 +4,7 @@ import { loadRules, toPayload, validate, main, channelFor } from './apply.mjs';
 
 test('every rule file validates and scopes to service vault', () => {
   const rules = loadRules();
-  assert.equal(rules.length, 3);
+  assert.equal(rules.length, 4);
   for (const r of rules) {
     const p = toPayload(r, 'staging');
     const f = p.condition.compositeQuery.queries[0].spec.filter.expression;
@@ -63,4 +63,10 @@ test('the latency rule leaves out the /alive probes', () => {
   const rule = loadRules().find((r) => r.alert === 'vault-latency-p95');
   const f = toPayload(rule, 'production').condition.compositeQuery.queries[0].spec.filter.expression;
   assert.match(f, /http\.route != '\/alive'/);
+});
+
+test('the flood rule keeps its alternatives inside the service scope', () => {
+  const rule = loadRules().find((r) => r.alert === 'vault-signin-flood');
+  const f = toPayload(rule, 'production').condition.compositeQuery.queries[0].spec.filter.expression;
+  assert.match(f, /deployment\.environment = 'production' AND \(.* OR .*\)$/);
 });

@@ -41,6 +41,8 @@ services:
       SIGNUPS_ALLOWED: "false"
       INVITATIONS_ALLOWED: "true"
       SHOW_PASSWORD_HINT: "false"
+      # No public links and no anonymous file downloads while the server is open to the internet (TDP-1760)
+      SENDS_ALLOWED: "false"
       EMAIL_CHANGE_ALLOWED: "false"
       IP_HEADER: "CF-Connecting-IP"
       # Only this stack's own gateway, the address cloudflared's requests arrive from (networks.web below).

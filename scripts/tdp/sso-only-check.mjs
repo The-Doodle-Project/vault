@@ -355,6 +355,39 @@ try {
   check("the invited, verified address gets in", opened(theirs), show(theirs));
   const second = await provider.signIn({ sub: "stranger-4", email: guest, email_verified: true });
   check("a second identity cannot take the account over before it has a master password", turnedAway(second, "Existing SSO user with same email"), show(second));
+
+  console.log("Taking an invitation back before it was used");
+  const second_org = must(
+    await call(
+      "/api/organizations",
+      { name: "Org 2", billingEmail: email, collectionName: enc, key: enc, keys: { publicKey: "pub", encryptedPrivateKey: enc }, planType: 0 },
+      owner,
+    ),
+    "second organization",
+  );
+  const invite2 = async (orgId, address) =>
+    must(await call(`/api/organizations/${orgId}/users/invite`, { emails: [address], type: 2, collections: [], groups: [], permissions: {} }, owner), "invitation");
+  const remove = async (orgId, address) => {
+    const members = must(await call(`/api/organizations/${orgId}/users`, undefined, owner), "members").data;
+    const member = members.find((m) => m.email === address);
+    const gone = await fetch(`${url}/api/organizations/${orgId}/users/${member.id}`, { method: "DELETE", headers: { authorization: `Bearer ${owner}` } });
+    if (gone.status !== 200) throw new Error(`remove: ${gone.status}`);
+  };
+
+  await invite2(org.id, "removed@test.invalid");
+  await remove(org.id, "removed@test.invalid");
+  const removed = await provider.signIn({ sub: "removed", email: "removed@test.invalid", email_verified: true });
+  check("a removed invitation does not let the person in", turnedAway(removed, "invitation"), show(removed));
+
+  await invite2(org.id, "kept@test.invalid");
+  const kept = await provider.signIn({ sub: "kept", email: "kept@test.invalid", email_verified: true });
+  check("someone still invited gets in", opened(kept), show(kept));
+
+  await invite2(org.id, "two@test.invalid");
+  await invite2(second_org.id, "two@test.invalid");
+  await remove(org.id, "two@test.invalid");
+  const two = await provider.signIn({ sub: "two", email: "two@test.invalid", email_verified: true });
+  check("removed by one organization, still invited by another: gets in", opened(two), show(two));
 } catch (e) {
   failed++;
   console.log(`FAIL ${e.message}\n${log.slice(-1500)}`);

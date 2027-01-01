@@ -1,0 +1,22 @@
+{
+  "alert": "vault-signin-flood",
+  "description": "TDPVault is refusing many sign-in attempts, or many requests hit a rate limit.",
+  "severity": "warning",
+  "channels": [
+    "ntfy-vault"
+  ],
+  "evalWindow": "5m0s",
+  "frequency": "1m0s",
+  "condition": {
+    "aggregation": "count()",
+    "filter": "(http.response.status_code = 429 OR (http.route = '/identity/connect/token' AND http.response.status_code >= 400))",
+    "op": ">",
+    "target": 50,
+    "targetUnit": "",
+    "matchType": "at_least_once"
+  },
+  "annotations": {
+    "summary": "More than 50 refused sign-ins or rate-limited requests in 5 minutes.",
+    "runbook": "docs/tdp/telemetry.md"
+  }
+}

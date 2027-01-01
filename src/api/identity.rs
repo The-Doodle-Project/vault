@@ -258,8 +258,9 @@ async fn sso_login(
             }
             Some((user, None))
                 if user.private_key.is_none()
-                    && !CONFIG.sso_signups_allowed()
-                    && !CONFIG.is_email_domain_allowed(&user.email)
+                    // TDPVault: not is_email_domain_allowed, which is true for every address when there is no list,
+                    // so an invitation that was taken back still let the person in.
+                    && !CONFIG.is_sso_signup_allowed(&user.email)
                     && !CONFIG.mail_enabled()
                     && Invitation::find_by_mail(&user.email, conn).await.is_none() =>
             {
